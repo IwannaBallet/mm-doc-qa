@@ -1,0 +1,14 @@
+# core
+pymupdf>=1.24
+pillow
+reportlab            # tests only
+# condition B (OCR): tesseract needs the binary too: apt-get install -y tesseract-ocr
+pytesseract
+# paddleocr          # optional, better on tables; also needs paddlepaddle(-gpu)
+# model backends
+torch
+transformers>=4.49   # Qwen2.5-VL support
+accelerate
+bitsandbytes         # only for --quant 4bit
+qwen-vl-utils
+openai               # only for --backend openai (vLLM server or commercial API)

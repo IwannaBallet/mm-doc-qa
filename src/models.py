@@ -40,7 +40,7 @@ class HFQwenVL:
 
     def __init__(self, model_id: str = "Qwen/Qwen2.5-VL-7B-Instruct",
                  max_new_tokens: int = 512, max_pixels: int = 1280 * 28 * 28,
-                 dtype: str = "auto", quant: str = "none"):
+                 dtype: str = "auto", quant: str = "none", adapter: str | None = None):
         import torch
         from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
@@ -48,7 +48,7 @@ class HFQwenVL:
             ampere = torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] >= 8
             dtype = "bf16" if ampere else "fp32"
         tdtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[dtype]
-        kw = {"torch_dtype": tdtype, "device_map": "auto", "attn_implementation": "sdpa"}
+        kw = {"dtype": tdtype, "device_map": "auto", "attn_implementation": "sdpa"}
         if quant == "4bit":
             from transformers import BitsAndBytesConfig
             kw["quantization_config"] = BitsAndBytesConfig(
@@ -63,6 +63,10 @@ class HFQwenVL:
         # max_pixels caps image tokens; keep it fixed across runs and report it
         self.processor = AutoProcessor.from_pretrained(model_id, max_pixels=max_pixels)
         self.max_new_tokens = max_new_tokens
+        if adapter:  # LoRA adapter from scripts/train_dpo.py
+            from peft import PeftModel
+            self.model = PeftModel.from_pretrained(self.model, adapter)
+            self.name += "+" + Path(adapter).name
 
     def generate(self, question: str, doc_text: str | None, images: list[Path]) -> Output:
         from qwen_vl_utils import process_vision_info

@@ -42,6 +42,7 @@ def main() -> None:
     ap.add_argument("--quant", choices=["none", "4bit"], default="none")
     ap.add_argument("--max-pixels", type=int, default=1280 * 28 * 28, help="per image, Qwen processor")
     ap.add_argument("--max-new-tokens", type=int, default=512)
+    ap.add_argument("--adapter", default=None, help="LoRA adapter folder (after DPO)")
     args = ap.parse_args()
 
     items = load_sample(args.sample)[: args.limit]
@@ -49,7 +50,7 @@ def main() -> None:
     skip = done_ids(args.out)
     kw = {"max_new_tokens": args.max_new_tokens}
     if args.backend == "hf":
-        kw.update(dtype=args.dtype, quant=args.quant, max_pixels=args.max_pixels)
+        kw.update(dtype=args.dtype, quant=args.quant, max_pixels=args.max_pixels, adapter=args.adapter)
     model = load_backend(args.backend, args.model, **kw)
 
     with args.out.open("a", encoding="utf-8") as f:

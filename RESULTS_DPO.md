@@ -42,4 +42,29 @@ Same samples and baseline as run 1 (no new sampling), so the comparison is like 
   reasoning format.
 - learning rate 1e-5 (was 2e-5).
 
-Results: pending (Kaggle run started Dec 26).
+Kaggle run Dec 26 (269 min in all). Strict chosen selection left 250 pairs (154 natural, 96 scale), 1 epoch,
+32 optimizer steps in 217 min; loss .839 -> .747, reward accuracy .52 -> .85.
+
+| | base | DPO v1 | DPO v2 |
+|---|---|---|---|
+| EM (150 q) | .347 | .213 | .307 |
+| F1 | .447 | .297 | .388 |
+| arithmetic EM (64 q) | .297 | .125 | .219 |
+| span EM (63 q) | .349 | .238 | .333 |
+| multi-span EM (20 q) | .45 | .40 | .45 |
+| scale-only errors | 12 | 28 | 18 |
+| wrong->right / right->wrong | - | 10 / 30 | 8 / 14 |
+| exact McNemar p | - | .0022 | .29 |
+| mean output tokens | 144.5 | 70.4 | 121.4 |
+
+The fixes cut the drop from 13.3 to 4.0 points, and the v2 change against the base is not significant. DPO still did
+not improve the model. The remaining loss is mostly on arithmetic questions, and scale-only errors are still above
+the base (18 vs 12).
+
+## What this says and what comes next
+
+- With 250 to 281 self-sampled pairs and a sample accuracy of about 21%, preference data from a 3B model's own
+  answers is thin and noisy; the first run showed that one scorer choice can flip what the pairs teach.
+- The SFT term kept more of the reasoning (121 vs 70 tokens) and most of the accuracy, but not all of it.
+- Not tried yet, in order: more pairs from the train split, a reward on the final number (GRPO-style) instead of
+  pairwise preference, and checking whether the arithmetic loss comes from shorter reasoning.

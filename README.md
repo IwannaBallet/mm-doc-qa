@@ -110,7 +110,8 @@ python eval/tatqa_eval.py --gold_path data/tatdqa_dataset_dev.json --pred_path r
 - 1차 (12/25~26): EM 0.347 → 0.213으로 떨어졌습니다 (맞음→틀림 30, 틀림→맞음 10, McNemar p = 0.0022).
 - 원인 1: 느슨한 채점으로 고른 "정답" 중 단위를 답 문자열에 넣고 `scale` 칸을 비운 답이 섞여, 단위 쌍이 "scale을 비워라"를 가르쳤습니다. 학습 후 단위가 있는 83문항 중 74문항에서 `scale`을 비웠습니다 (학습 전 16).
 - 원인 2: 풀이가 사라졌습니다. 맨 JSON만 내는 답이 21개에서 93개로 늘고, 계산 문항 EM이 0.297 → 0.125로 떨어졌습니다.
-- 2차: 정답 쌍을 엄격하게 고르고(`--strict-chosen`), 정답 답변의 NLL 항을 더했습니다(`--sft-weight 0.5`, RPO 방식). 결과는 `RESULTS_DPO.md`에 적습니다.
+- 2차 (12/26): 정답 쌍을 엄격하게 고르고(`--strict-chosen`), 정답 답변의 NLL 항을 더했습니다(`--sft-weight 0.5`, RPO 방식). EM 0.347 → 0.307로 하락 폭은 줄었지만(맞음→틀림 14, 틀림→맞음 8, p = 0.29, 유의하지 않음) 개선은 없었습니다. 계산 문항 0.297 → 0.219.
+- 자세한 표: `RESULTS_DPO.md`
 - 실행: `scripts/kaggle_dpo_driver.py`(1차), `scripts/kaggle_dpo_v2_driver.py`(2차), 원인 분석 `scripts/analyze_dpo_failure.py`
 
 ## 기록해 둘 설정

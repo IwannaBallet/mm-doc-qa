@@ -47,7 +47,7 @@ def load_model(model_id: str, quant: str = "4bit", dtype: str = "auto", max_pixe
     model = AutoModelForImageTextToText.from_pretrained(model_id, **kw)
     processor = AutoProcessor.from_pretrained(model_id, max_pixels=max_pixels)
 
-    if adapter:
+    if adapter and not train:
         from peft import PeftModel
         model = PeftModel.from_pretrained(model, adapter)
     if train:
@@ -57,9 +57,13 @@ def load_model(model_id: str, quant: str = "4bit", dtype: str = "auto", max_pixe
         else:
             model.gradient_checkpointing_enable()
             model.enable_input_require_grads()
-        cfg = LoraConfig(r=lora_r, lora_alpha=lora_alpha, lora_dropout=lora_dropout,
-                         target_modules=LORA_TARGET, task_type="CAUSAL_LM")
-        model = get_peft_model(model, cfg)
+        if adapter:  # keep training an existing adapter (e.g. DPO on top of an SFT adapter)
+            from peft import PeftModel
+            model = PeftModel.from_pretrained(model, adapter, is_trainable=True)
+        else:
+            cfg = LoraConfig(r=lora_r, lora_alpha=lora_alpha, lora_dropout=lora_dropout,
+                             target_modules=LORA_TARGET, task_type="CAUSAL_LM")
+            model = get_peft_model(model, cfg)
     return model, processor
 
 

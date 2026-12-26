@@ -103,4 +103,40 @@ rec = json.loads((tmp / "after_C.jsonl").read_text().splitlines()[0])
 assert rec["error"] is None, rec["error"]
 assert rec["model"].endswith("+adapter")
 run("src/evaluate.py", "--sample", tmp / "sample.json", "--runs", tmp / "after_C.jsonl", "--outdir", tmp / "res")
+
+# v3: exclude a previous pool, shard sampling, SFT examples, SFT training, reference log-probs under the SFT
+# adapter, DPO that continues the SFT adapter with those stored reference values
+print(run("scripts/make_pool.py", "--qa", tmp / "qa.json", "--docs", docs, "--test", tmp / "sample.json",
+          "--exclude", tmp / "pool.json", "--n", 6, "--out", tmp / "pool_b.json").strip())
+pool_b = json.loads((tmp / "pool_b.json").read_text())
+assert not ({p["doc_uid"] for p in pool_b} & ({p["doc_uid"] for p in pool} | {"d1"})), "exclude must drop old docs"
+out = run("scripts/sample_pairs.py", "--pool", tmp / "pool.json", *common, "--dry", "--k", 2, "--shard", "1/2",
+          "--out", tmp / "samples_s1.jsonl", "--pairs", tmp / "pairs_s1.jsonl")
+n_s1 = len((tmp / "samples_s1.jsonl").read_text().splitlines())
+assert n_s1 == len(pool[1::2]), (n_s1, len(pool))
+out = run("scripts/sample_pairs.py", "--pool", tmp / "pool.json", *common, "--pairs-only", "--strict-chosen",
+          "--out", tmp / "samples.jsonl", "--pairs", tmp / "pairs3.jsonl", "--sft-out", tmp / "sft.jsonl")
+st3 = json.loads(out.strip().splitlines()[-1].split(" ", 1)[1])
+sft = [json.loads(l) for l in (tmp / "sft.jsonl").read_text().splitlines()]
+assert sft and st3["sft"] == len(sft) and all(x["kind"] == "sft" for x in sft)
+assert not any('"scale": ""' in x["chosen"] and "thousand" in x["chosen"] for x in sft), "SFT uses the strict rule"
+out = run("scripts/train_dpo.py", "--pairs", tmp / "sft.jsonl", *common, "--model", a.model, "--quant", "none",
+          "--dtype", "fp32", "--max-pixels", 16 * 28 * 28, "--epochs", 1, "--grad-accum", 2, "--lr", 1e-3,
+          "--sft-only", "--out", tmp / "adapter_sft")
+assert "TRAIN" in out and (tmp / "adapter_sft" / "adapter_config.json").exists()
+out = run("scripts/ref_logps.py", "--pairs", tmp / "pairs3.jsonl", "--adapter", tmp / "adapter_sft", *common,
+          "--model", a.model, "--quant", "none", "--dtype", "fp32", "--max-pixels", 16 * 28 * 28, "--max-pairs", 2,
+          "--out", tmp / "pairs3_ref.jsonl")
+ref = [json.loads(l) for l in (tmp / "pairs3_ref.jsonl").read_text().splitlines()]
+assert len(ref) == 2 and all(isinstance(p["ref_c"], float) and p["ref_c"] < 0 for p in ref)
+out = run("scripts/train_dpo.py", "--pairs", tmp / "pairs3_ref.jsonl", *common, "--model", a.model, "--quant", "none",
+          "--dtype", "fp32", "--max-pixels", 16 * 28 * 28, "--epochs", 1, "--grad-accum", 2, "--lr", 1e-3,
+          "--sft-weight", 0.5, "--init-adapter", tmp / "adapter_sft", "--out", tmp / "adapter_dpo3")
+rows3 = [json.loads(l.split(" ", 1)[1]) for l in out.splitlines() if l.startswith("TRAIN")]
+assert "precomputed ref: 2" in out and rows3 and rows3[0]["loss"] == rows3[0]["loss"]
+run("src/run.py", "--condition", "C", "--sample", tmp / "sample.json", *common, "--out", tmp / "after3_C.jsonl",
+    "--backend", "hf", "--model", a.model, "--dtype", "fp32", "--max-pixels", 16 * 28 * 28,
+    "--max-new-tokens", 8, "--adapter", tmp / "adapter_dpo3")
+assert json.loads((tmp / "after3_C.jsonl").read_text().splitlines()[0])["error"] is None
+print("v3 steps ok:", st3, rows3)
 print("DPO CPU TEST PASSED", tmp)

@@ -80,9 +80,16 @@ def main() -> None:
                     help="a chosen answer must also carry the gold scale in its JSON 'scale' field (v2). Without it, "
                          "a lenient match like answer '1,169 million' + scale '' is a chosen answer, and the scale "
                          "pairs then teach the model to leave the scale field empty")
+    ap.add_argument("--shard", default=None, help="i/n: sample only every n-th question starting at i (one GPU each)")
+    ap.add_argument("--sft-out", type=Path, default=None,
+                    help="also write SFT examples: correct answers (same chosen rule as the pairs), --sft-per-q each")
+    ap.add_argument("--sft-per-q", type=int, default=1)
     a = ap.parse_args()
 
     items = load_sample(a.pool)[: a.limit]
+    if a.shard:
+        i, n = map(int, a.shard.split("/"))
+        items = items[i::n]
     rng = random.Random(a.seed)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     done = set()
@@ -130,6 +137,7 @@ def main() -> None:
     # ---- pairs ----
     by_q = {it.qid: it for it in items}
     recs = [json.loads(l) for l in a.out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    sft = []
     pairs, stats = [], {"questions": 0, "any_right": 0, "mixed": 0, "natural": 0, "scale": 0}
     for r in recs:
         it = by_q.get(r["qid"])
@@ -143,6 +151,12 @@ def main() -> None:
                 [s for s in r["samples"] if s["em"] == 0.0]
         if right:
             stats["any_right"] += 1
+            if a.sft_out is not None:
+                uniq = list({s["text"]: s for s in right}.values())
+                rng.shuffle(uniq)
+                for s in uniq[: a.sft_per_q]:
+                    sft.append({"qid": it.qid, "question": it.question, "doc_uid": it.doc_uid,
+                                "answer_type": it.answer_type, "kind": "sft", "chosen": s["text"]})
         base = {"qid": it.qid, "question": it.question, "doc_uid": it.doc_uid, "answer_type": it.answer_type}
         if right and wrong:
             stats["mixed"] += 1
@@ -159,6 +173,11 @@ def main() -> None:
     rng.shuffle(pairs)
     a.pairs.parent.mkdir(parents=True, exist_ok=True)
     a.pairs.write_text("".join(json.dumps(p, ensure_ascii=False) + "\n" for p in pairs), encoding="utf-8")
+    if a.sft_out is not None:
+        rng.shuffle(sft)
+        a.sft_out.parent.mkdir(parents=True, exist_ok=True)
+        a.sft_out.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in sft), encoding="utf-8")
+        stats["sft"] = len(sft)
     sample_em = sum(s["em"] for r in recs for s in r["samples"]) / max(1, sum(len(r["samples"]) for r in recs))
     stats["sample_em"] = round(sample_em, 4)
     stats["avg_secs"] = round(sum(r["secs"] for r in recs) / max(1, len(recs)), 2)

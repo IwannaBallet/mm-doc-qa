@@ -68,3 +68,19 @@ the base (18 vs 12).
 - The SFT term kept more of the reasoning (121 vs 70 tokens) and most of the accuracy, but not all of it.
 - Not tried yet, in order: more pairs from the train split, a reward on the final number (GRPO-style) instead of
   pairwise preference, and checking whether the arithmetic loss comes from shorter reasoning.
+
+## Run 3 (Dec 27-28): plan fixed before running
+
+Chris chose one more run before submitting, by Dec 31. Everything below was written before any run 3 result.
+
+- Data: the 250 v1 dev questions plus new questions from the TAT-DQA train split (no train document is a test
+  document; the v1 pool is excluded), sampled k=4 on both GPUs for about 4 hours. Strict chosen rule from run 2.
+- Step 1, SFT: LoRA fine-tuning on the model's own correct answers (rejection sampling, one per question),
+  1 epoch, lr 1e-4.
+- Step 2, DPO from the SFT adapter: reference = the SFT model (log-probs stored once before training), at most
+  500 pairs (about twice run 2), NLL weight 0.5, lr 1e-5, 1 epoch.
+- Selection: a 60-question dev set whose documents are in neither the test sample nor any pool. Whichever of SFT
+  and SFT+DPO has the higher EM there is the headline (a tie goes to SFT). Test EM for base, SFT and SFT+DPO is
+  reported either way, with McNemar tests against the base. No setting is changed after seeing a test number.
+- Scripts: `scripts/kaggle_dpo_v3a_driver.py` (sampling, SFT, reference log-probs), `scripts/kaggle_dpo_v3b_driver.py`
+  (DPO, evaluation), `scripts/ref_logps.py`; CPU tests `tests/dpo_cpu_test.py`, `tests/kaggle_v3_driver_test.py`.

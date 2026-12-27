@@ -84,3 +84,44 @@ Chris chose one more run before submitting, by Dec 31. Everything below was writ
   reported either way, with McNemar tests against the base. No setting is changed after seeing a test number.
 - Scripts: `scripts/kaggle_dpo_v3a_driver.py` (sampling, SFT, reference log-probs), `scripts/kaggle_dpo_v3b_driver.py`
   (DPO, evaluation), `scripts/ref_logps.py`; CPU tests `tests/dpo_cpu_test.py`, `tests/kaggle_v3_driver_test.py`.
+
+## Run 3 results (Dec 27-28)
+
+Run on free Kaggle T4 x2: part A (sampling, SFT, reference log-probs) about 7.5 hours, part B (DPO, evaluation,
+selection) about 5.5 hours.
+
+- Data: 900 new train-split questions (13,251 eligible, test documents excluded) plus the v1 dev pool, 827 questions
+  sampled k=4 within the time limit. Sample EM 0.233; 340 questions had a strictly correct answer, 306 had both a
+  correct and a wrong answer. Pairs: 533 natural + 340 scale; the first 500 were used for DPO.
+- SFT: 340 own correct answers, 43 steps, 100 minutes, NLL 0.253 -> 0.243.
+- DPO from SFT (reference = SFT): 63 steps, 278 minutes, loss 0.774 -> 0.694, reward accuracy 0.78 -> 0.81,
+  final margin 0.23.
+
+Test sample (150 questions, condition C, page image):
+
+| | base | SFT | SFT+DPO |
+|---|---|---|---|
+| EM | .347 | .353 | .373 |
+| F1 | .447 | .439 | .457 |
+| arithmetic EM | .297 | .266 | .328 |
+| span EM | .349 | .349 | .397 |
+| multi-span EM | .45 | .60 | .40 |
+| count EM | .667 | .667 | .667 |
+| scale-only errors | 12 | 15 | 13 |
+| parse rate | .993 | .993 | 1.0 |
+| mean output tokens | 144.5 | 132.2 | 115.0 |
+
+McNemar (exact): base -> SFT 16 wrong->right / 15 right->wrong, p = 1.0; base -> SFT+DPO 18 / 14, p = .60;
+SFT -> SFT+DPO 14 / 11, p = .69.
+
+Selection by the rule fixed before running: SFT+DPO, select-set EM .528 vs SFT .389 (F1 .655 vs .548).
+
+Deviation from the plan: the selection set has 36 questions, not 60. After excluding the test documents and every
+document in both pools, only 36 dev questions were left (14 span, 15 arithmetic, 7 multi-span). The rule itself was
+applied as written. On a set this small one question is 2.8 points, and the gap between select EM (.528) and test
+EM (.373) shows how much a small selection set overstates the picked model.
+
+What this says: for the first time training did not fall below the base. SFT+DPO is +2.7 EM points and +3.1 points
+on arithmetic, with shorter outputs, but the difference is not significant, so the honest claim is "no harm, a
+possible small gain", not an improvement. Next, in order: a reward on the final number (GRPO-style) and a larger,
+cleaner selection set.

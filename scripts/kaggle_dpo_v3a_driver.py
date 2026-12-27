@@ -80,8 +80,17 @@ inp = find("data/sample.json", "kakao-llm")
 src_root = os.path.dirname(os.path.dirname(inp))
 shutil.copy(inp, "data_sample.json")
 sh([sys.executable, "scripts/prepare_data.py", "--src", src_root, "--out", f"{W}/data", "--split", "dev"])
-# all documents are already linked into data/tat_docs; this only picks the train QA file
-sh([sys.executable, "scripts/prepare_data.py", "--src", f"{W}/data/extracted", "--out", f"{W}/data_train", "--split", "train"])
+# documents are already extracted under data/extracted; the QA json files sit outside the zips,
+# so link them into a small folder instead of unzipping every document a second time
+qa_dir = f"{W}/qa_src"
+os.makedirs(qa_dir, exist_ok=True)
+for q in glob.glob(f"{src_root}/**/*.json", recursive=True) + glob.glob(f"{W}/data/extracted/**/tatdqa_dataset_*.json", recursive=True):
+    if os.path.basename(q).startswith("tatdqa_dataset_"):
+        dst = os.path.join(qa_dir, os.path.basename(q))
+        if not os.path.exists(dst):
+            os.symlink(os.path.realpath(q), dst)
+print("QA links:", sorted(os.listdir(qa_dir)), flush=True)
+sh([sys.executable, "scripts/prepare_data.py", "--src", f"{W}/data/extracted", qa_dir, "--out", f"{W}/data_train", "--split", "train"])
 DOCS = f"{W}/data/tat_docs"
 tag = MODEL.split("/")[-1]
 for name in ("samples.jsonl", "pool.json", f"{tag}-base_C.jsonl"):

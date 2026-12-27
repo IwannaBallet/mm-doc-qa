@@ -42,8 +42,9 @@ make_split("train", [f"t{i}" for i in range(10)])
 with zipfile.ZipFile(k / "raw" / "tatdqa_docs_all.zip", "w") as z:
     for f in docs.iterdir():
         z.write(f, f"docs/{f.name}")
-    for n in ("dev", "train"):
-        z.write(tmp / f"tatdqa_dataset_{n}.json", f"tatdqa_dataset_{n}.json")
+# as on Kaggle: QA json files sit next to the zips in raw/, not inside them
+for n in ("dev", "train"):
+    shutil.copy(tmp / f"tatdqa_dataset_{n}.json", k / "raw" / f"tatdqa_dataset_{n}.json")
 test = [{"qid": "v0q1", "doc_uid": "v0", "page": 1, "question": "What was revenue?", "answer": ["22,626"],
          "answer_type": "span", "scale": "thousand", "derivation": ""},
         {"qid": "v1q1", "doc_uid": "v1", "page": 1, "question": "What was revenue?", "answer": ["22,626"],
